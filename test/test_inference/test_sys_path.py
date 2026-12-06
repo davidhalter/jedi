@@ -53,11 +53,11 @@ def test_venv_and_pths(venv_path, environment):
         site_pkg_path,
         pjoin(site_pkg_path, 'dir-from-foo-pth'),
         '/foo/smth.py:module',
-        # Not sure why it's added twice. It has to do with site.py which is not
-        # something we can change. However this obviously also doesn't matter.
-        '/foo/smth.py:from_func',
         '/foo/smth.py:from_func',
     ]
+    if sys.version_info[:2] < (3, 15):
+        # Older Pythons process the import in import_smth.pth twice.
+        ETALON.insert(-1, '/foo/smth.py:from_func')
 
     # Ensure that pth and egg-link paths were added.
     assert venv_paths[-len(ETALON):] == ETALON

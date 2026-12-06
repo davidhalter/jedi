@@ -21,7 +21,13 @@ def test_find_system_environments():
         assert env.version_info
         assert env.get_sys_path()
         parser_version = env.get_grammar().version_info
-        assert parser_version[:2] == env.version_info[:2]
+        if env.version_info[:2] < (3, 15):
+            assert parser_version[:2] == env.version_info[:2]
+        else:
+            # Since v0.8.5, parso falls back to the latest supported grammar.
+            # This is expected for Python 3.15
+            # See https://github.com/davidhalter/parso/pull/234
+            assert parser_version[:2] <= env.version_info[:2]
 
 
 @pytest.mark.parametrize(
