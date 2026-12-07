@@ -55,8 +55,10 @@ def test_venv_and_pths(venv_path, environment):
         '/foo/smth.py:module',
         '/foo/smth.py:from_func',
     ]
-    if sys.version_info[:2] < (3, 15):
-        # Older Pythons process the import in import_smth.pth twice.
+    if environment.version_info[:2] < (3, 15):
+        # Pythons before 3.15 process the import in import_smth.pth twice.
+        # This depends on the version of the virtualenv's Python, not on the
+        # version that is running the tests.
         ETALON.insert(-1, '/foo/smth.py:from_func')
 
     # Ensure that pth and egg-link paths were added.
