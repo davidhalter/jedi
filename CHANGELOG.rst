@@ -6,6 +6,11 @@ Changelog
 Unreleased
 ++++++++++
 
+0.20.2 (2026-12-08)
++++++++++++++++++++
+
+- Python 3.15 was supported previously, but now the tests pass as well in CI
+
 0.20.1 (2026-10-12)
 +++++++++++++++++++
 
