@@ -480,3 +480,53 @@ def test_param_docstring_in_completion(Script):
     )
     c, = completions
     assert c.docstring() == ''
+
+
+def test_annotated_proxy_completion(Script):
+    # Github #2058: members/attributes of classes wrapped in Annotated
+    code = dedent('''\
+        from enum import Enum
+        from typing import Annotated
+
+        class _Planet(Enum):
+            MERCURY = 1
+            JUPITER = 5
+
+        Planet = Annotated[_Planet, "meta"]
+        Planet.''')
+    comps = [c.name for c in Script(code).complete()]
+    assert 'JUPITER' in comps
+    assert 'MERCURY' in comps
+    assert '_getitem' not in comps
+
+    use_code = code + 'JUPITER'
+    inferred = Script(use_code).infer()
+    assert [(n.full_name, n.name) for n in inferred] == [('__main__._Planet', 'JUPITER')]
+    goto_defs = Script(use_code).goto()
+    assert [(d.line, d.name) for d in goto_defs] == [(6, 'JUPITER')]
+
+
+def test_annotated_call_and_nested_proxy(Script):
+    code = dedent('''\
+        from typing import Annotated
+
+        class User:
+            def __init__(self, username: str):
+                self.username = username
+
+        AnnotatedUser = Annotated[Annotated[User, "inner"], "outer"]
+        u = AnnotatedUser("ada")
+        u.''')
+    comps = [c.name for c in Script(code).complete()]
+    assert 'username' in comps
+    sigs = Script(dedent('''\
+        from typing import Annotated
+
+        class User:
+            def __init__(self, username: str):
+                pass
+
+        AnnotatedUser = Annotated[User, "meta"]
+        AnnotatedUser(''')).get_signatures()
+    assert len(sigs) == 1
+    assert [p.name for p in sigs[0].params] == ['username']

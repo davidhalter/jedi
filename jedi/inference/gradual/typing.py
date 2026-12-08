@@ -103,6 +103,78 @@ class TypingModuleFilterWrapper(FilterWrapper):
 
 
 class ProxyWithGenerics(BaseTypingClassWithGenerics):
+    def _annotated_target_values(self):
+        if self._tree_name.value != 'Annotated':
+            return None
+        generics = self.get_generics()
+        if not generics:
+            return NO_VALUES
+        return generics[0]
+
+    def get_qualified_names(self):
+        if self._tree_name.value == 'Annotated':
+            return None
+        return self._wrapped_value.get_qualified_names()
+
+    def get_filters(self, *args, **kwargs):
+        targets = self._annotated_target_values()
+        if targets is not None:
+            from jedi.inference.gradual.conversion import convert_values
+            for value in targets:
+                yield from value.get_filters(*args, **kwargs)
+                if value.is_stub():
+                    for converted in convert_values(ValueSet({value})):
+                        if converted != value:
+                            yield from converted.get_filters(*args, **kwargs)
+            return
+        yield from self._wrapped_value.get_filters(*args, **kwargs)
+
+    def goto(self, name_or_str, name_context=None, analysis_errors=True):
+        targets = self._annotated_target_values()
+        if targets is not None:
+            return targets.goto(
+                name_or_str,
+                name_context=name_context,
+                analysis_errors=analysis_errors,
+            )
+        return super().goto(
+            name_or_str,
+            name_context=name_context,
+            analysis_errors=analysis_errors,
+        )
+
+    def py__getattribute__(self, name_or_str, name_context=None, position=None,
+                           analysis_errors=True):
+        targets = self._annotated_target_values()
+        if targets is not None:
+            return ValueSet.from_sets(
+                value.py__getattribute__(
+                    name_or_str,
+                    name_context=name_context,
+                    position=position,
+                    analysis_errors=analysis_errors,
+                )
+                for value in targets
+            )
+        return super().py__getattribute__(
+            name_or_str,
+            name_context=name_context,
+            position=position,
+            analysis_errors=analysis_errors,
+        )
+
+    def py__call__(self, arguments):
+        targets = self._annotated_target_values()
+        if targets is not None:
+            return targets.execute(arguments)
+        return self._wrapped_value.py__call__(arguments)
+
+    def get_signatures(self):
+        targets = self._annotated_target_values()
+        if targets is not None:
+            return targets.get_signatures()
+        return super().get_signatures()
+
     def execute_annotation(self, context):
         string_name = self._tree_name.value
 
