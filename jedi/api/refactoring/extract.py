@@ -6,7 +6,9 @@ from jedi import debug
 from jedi.api.exceptions import RefactoringError
 from jedi.api.refactoring import Refactoring, EXPRESSION_PARTS
 from jedi.common import indent_block
-from jedi.parser_utils import function_is_classmethod, function_is_staticmethod
+from jedi.parser_utils import (
+    function_is_classmethod, function_is_staticmethod, get_sync_comp_fors,
+)
 
 
 _DEFINITION_SCOPES = ('suite', 'file_input')
@@ -23,9 +25,35 @@ def extract_variable(inference_state, path, module_node, name, pos, until_pos):
     if not is_expression:
         raise RefactoringError(message)
 
+    targets = set(_comprehension_targets(nodes[0]))
+    if targets and (name in targets or any(
+        n.value in targets for n in _find_non_global_names(nodes)
+        if not (n.parent.type == 'argument' and n.get_next_leaf() == '=')
+    )):
+        raise RefactoringError('Extraction would change a comprehension binding')
+
     generated_code = name + ' = ' + _expression_nodes_to_string(nodes)
     file_to_node_changes = {path: _replace(nodes, name, generated_code, pos)}
     return Refactoring(inference_state, file_to_node_changes)
+
+
+def _comprehension_targets(node):
+    pos = node.start_pos
+    while node.parent is not None:
+        node = node.parent
+        if node.type not in ('testlist_comp', 'dictorsetmaker', 'argument'):
+            continue
+        first = node.children[-1]
+        if first.type == 'comp_for':
+            first = first.children[1]  # async for
+        if first.type != 'sync_comp_for':
+            continue
+        for clause in get_sync_comp_fors(first):
+            # The result sees every target, but an iterable only sees
+            # targets from preceding clauses.
+            if pos < first.start_pos or pos >= clause.children[3].end_pos:
+                for target in clause.get_defined_names():
+                    yield target.value
 
 
 def _is_expression_with_error(nodes):

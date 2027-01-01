@@ -10,6 +10,27 @@ import jedi
 from test.helpers import get_example_dir
 
 
+@pytest.mark.parametrize('expression, selection, name', [
+    ('[42 for v in xs]', '42', 'v'),
+    ('lambda u: [k * k for k in xs]', '*', 'tmp'),
+    ('[x for x, y in xs if y > 42]', '42', 'y'),
+    ('[42 for x in xs for y in ys]', '42', 'y'),
+    ('[y for x in xs for y in x]', 'x]', 'tmp'),
+])
+def test_extract_variable_comprehension_binding(expression, selection, name):
+    code = 'def f(xs, k):\n    return ' + expression + '\n'
+    with pytest.raises(jedi.RefactoringError, match='comprehension'):
+        jedi.Script(code).extract_variable(
+            2, code.splitlines()[1].index(selection), new_name=name
+        )
+
+
+def test_extract_variable_comprehension_iterable():
+    script = jedi.Script('result = [42 for v in xs]\n')
+    edit = script.extract_variable(1, 22, new_name='v')
+    assert '+result = [42 for v in v]' in edit.get_diff()
+
+
 @pytest.fixture()
 def dir_with_content(tmpdir):
     with open(os.path.join(tmpdir.strpath, 'modx.py'), 'w', newline='') as f:
